@@ -1,0 +1,43 @@
+# ===== IDE / 编辑器 =====
+.idea/
+.vscode/
+*.swp
+*.swo
+*~
+.DS_Store
+
+# ===== Claude Code / OMC 运行时 =====
+.omc/
+.claude/
+.cache/
+*.log
+
+# ===== Python =====
+__pycache__/
+*.py[cod]
+*$py.class
+*.egg-info/
+.eggs/
+build/
+dist/
+.venv/
+venv/
+env/
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+.coverage
+.coverage.*
+htmlcov/
+
+# ===== 系统 / 杂项 =====
+.DS_Store?
+Thumbs.db
+*.tmp
+*.bak
+*.swp
+
+# ===== 日志与临时产物 =====
+reports/
+output/
+tmp/
