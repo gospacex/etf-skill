@@ -1,0 +1,867 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<!--
+  模板说明：复制本文件后按 REPLACE 标记替换 funds/holdings/辅助图表数据/quotesByDate/日期/正文/来源。
+  排版顺序：标题区 → 首屏结论TL;DR → 口径提示 → 一涨跌 → 二仓位 → 三前十大 → 四共识 → 五持股 → 六口径与来源 → 七数据验收 → 免责声明。
+  页面已内置：日期下拉倒序+历史切换、runDataAudit 全量数据验收（26 项）。
+  生成后依次运行 scripts/inline_echarts.py 与 scripts/validate_report.py。
+-->
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>首批18只主动管理型ETF · 持仓监控简报（REPORT_DATE）</title> <!-- REPLACE: 标题 -->
+<!-- ECHARTS_INLINE -->
+<style>
+  :root{
+    --ink:#1b2733; --ink2:#4b5b6b; --ink3:#7d8b99;
+    --line:#dfe6ec; --bg:#f5f7f9; --card:#ffffff;
+    --up:#c0392b; --down:#1e8449; --accent:#1f4e79; --accent2:#eaf1f8;
+    --warn:#fff8e6; --warnline:#e6c56a;
+  }
+  *{box-sizing:border-box;}
+  body{margin:0;background:var(--bg);color:var(--ink);
+    font-family:-apple-system,BlinkMacSystemFont,"PingFang SC","Microsoft YaHei","Helvetica Neue",Arial,sans-serif;
+    line-height:1.65;font-size:14px;}
+  .wrap{max-width:1180px;margin:0 auto;padding:26px 22px 60px;}
+  header.top{border-bottom:3px solid var(--accent);padding-bottom:14px;margin-bottom:20px;}
+  .kicker{font-size:12px;letter-spacing:.12em;color:var(--accent);font-weight:700;}
+  h1{font-size:26px;margin:6px 0 8px;letter-spacing:.02em;}
+  .meta{color:var(--ink3);font-size:12px;display:flex;flex-wrap:wrap;gap:14px;}
+  .badge{display:inline-block;padding:2px 9px;border-radius:3px;font-size:11px;font-weight:600;
+    background:var(--accent2);color:var(--accent);border:1px solid #c9dcec;}
+  .badge.red{background:#fdecea;color:var(--up);border-color:#f2c4be;}
+  .badge.gray{background:#eef1f4;color:var(--ink2);border-color:#dde3e8;}
+  h2{font-size:18px;margin:30px 0 12px;padding-left:10px;border-left:4px solid var(--accent);}
+  h3{font-size:15px;margin:18px 0 8px;color:var(--accent);}
+  .card{background:var(--card);border:1px solid var(--line);border-radius:6px;padding:18px 20px;margin-bottom:16px;
+    box-shadow:0 1px 3px rgba(27,39,51,.04);}
+  .tldr{background:linear-gradient(180deg,#fbfdff 0%,#ffffff 100%);border-left:5px solid var(--up);}
+  .tldr h2{margin-top:0;border:none;padding:0;}
+  .kpis{display:grid;grid-template-columns:repeat(4,1fr);gap:12px;margin:14px 0 18px;}
+  .kpi{border:1px solid var(--line);border-radius:5px;padding:12px 14px;background:#fbfcfd;}
+  .kpi .lab{font-size:11px;color:var(--ink3);}
+  .kpi .val{font-size:24px;font-weight:700;color:var(--accent);line-height:1.25;margin:2px 0;}
+  .kpi .val.red{color:var(--up);}
+  .kpi .sub{font-size:11px;color:var(--ink3);}
+  ol.findings{margin:0;padding-left:20px;}
+  ol.findings li{margin:7px 0;}
+  .notice{background:var(--warn);border:1px solid var(--warnline);border-radius:5px;padding:12px 15px;
+    font-size:12.5px;color:#5c4a1e;margin-bottom:16px;}
+  .notice b{color:#8a6a13;}
+  .src{font-size:11px;color:var(--ink3);margin-top:8px;line-height:1.6;}
+  .src a{color:var(--accent);text-decoration:none;}
+  .src a:hover{text-decoration:underline;}
+  table{width:100%;border-collapse:collapse;font-size:12.5px;}
+  th,td{border-bottom:1px solid var(--line);padding:7px 8px;text-align:right;vertical-align:top;}
+  th{background:#f0f4f8;color:var(--ink2);font-weight:600;font-size:11.5px;text-align:right;
+    position:sticky;top:0;z-index:1;}
+  th:first-child,td:first-child{text-align:left;}
+  th:nth-child(2),td:nth-child(2){text-align:left;}
+  .tblwrap{max-height:520px;overflow:auto;border:1px solid var(--line);border-radius:5px;}
+  .up{color:var(--up);font-weight:600;}
+  .down{color:var(--down);font-weight:600;}
+  .na{color:var(--ink3);font-style:italic;}
+  .tag{display:inline-block;font-size:10.5px;padding:1px 6px;border-radius:3px;margin:1px 2px 1px 0;
+    border:1px solid #e3e8ed;background:#f7f9fb;white-space:nowrap;}
+  .tag.in{background:#fdecea;border-color:#f3c9c3;color:var(--up);}
+  .tag.out{background:#eaf6ee;border-color:#c8e6d2;color:var(--down);}
+  .tag.flat{background:#eef1f4;border-color:#dde3e8;color:var(--ink3);}
+  .chart{width:100%;height:390px;}
+  .chart.sm{height:330px;}
+  .tabs{display:flex;gap:6px;margin-bottom:10px;}
+  .tab{border:1px solid var(--line);background:#fff;color:var(--ink2);padding:4px 12px;border-radius:4px;
+    font-size:12px;cursor:pointer;}
+  .tab.on{background:var(--accent);color:#fff;border-color:var(--accent);}
+  .hide{display:none;}
+  select{font-size:13px;padding:6px 10px;border:1px solid var(--line);border-radius:4px;background:#fff;color:var(--ink);max-width:420px;}
+  .rankgrid{display:grid;grid-template-columns:1fr 1fr;gap:16px;margin-top:12px;}
+  .rankbox{border:1px solid var(--line);border-radius:5px;overflow:hidden;}
+  .rankbox .hd{padding:8px 12px;background:#f0f4f8;font-size:12px;font-weight:600;color:var(--ink2);}
+  .rankbox ol{margin:0;padding:8px 12px 10px 32px;font-size:12.5px;}
+  .rankbox li{padding:2px 0;}
+  .rankbox li.new{color:var(--up);font-weight:600;}
+  .rankbox li.gone{text-decoration:line-through;color:var(--down);opacity:.8;}
+  .delta{font-size:11px;color:var(--ink3);margin-left:4px;}
+  .two{display:grid;grid-template-columns:1fr 1fr;gap:16px;}
+  .footnote{font-size:11px;color:var(--ink3);margin-top:6px;}
+  .disclaimer{margin-top:30px;padding:16px 18px;border:1px solid var(--line);background:#eef1f4;
+    border-radius:5px;font-size:12px;color:var(--ink2);}
+  .disclaimer b{color:var(--ink);}
+  .srcnote{font-size:11.5px;color:var(--ink2);background:#fbfcfd;border:1px dashed var(--line);
+    border-radius:4px;padding:10px 12px;margin-top:10px;}
+  #auditCard .tblwrap{max-height:560px;}
+  #auditBody th,#auditBody td{padding:5px 8px;font-size:12px;}
+  #auditBody td:first-child{width:56px;font-weight:700;}
+  #auditBody td:last-child{text-align:left;color:var(--ink2);}
+  @media(max-width:820px){.kpis{grid-template-columns:repeat(2,1fr);}.two,.rankgrid{grid-template-columns:1fr;}}
+</style>
+</head>
+<body>
+<div class="wrap">
+
+<header class="top">
+  <div class="kicker">ACTIVE ETF · DAILY HOLDINGS MONITOR</div>
+  <h1>首批 18 只主动管理型 ETF · 当日持仓监控简报</h1>
+  <div class="meta">
+    <span><b>报告日：</b>2026-11-23（周一，A股交易日）</span>
+    <span><b>持仓快照：</b>2026-11-20 收盘（11-23 盘前 PCF 披露）</span>
+    <span><b>对比基线：</b>上市交易公告书，截至 2026-11-16</span>
+    <span class="badge red">首日上市</span>
+    <span class="badge">PCF 日更</span>
+  </div>
+</header>
+
+<div class="card tldr">
+  <h2>◈ 首屏结论（TL;DR）</h2>
+  <div class="kpis">
+    <div class="kpi"><div class="lab">17 只已披露仓位均值</div><div class="val red">90.82%</div><div class="sub">2026-11-20 · 摩根未披露具体值</div></div>
+    <div class="kpi"><div class="lab">最高股票仓位</div><div class="val red">99.65%</div><div class="sub">招商价值 581080 · 2026-11-20</div></div>
+    <div class="kpi"><div class="lab">最大建仓跃升</div><div class="val red">+68.6pct</div><div class="sub">国泰鑫汇 158907：29.48%→98.07%</div></div>
+    <div class="kpi"><div class="lab">PCF 涉及股票数</div><div class="val">926 只</div><div class="sub">去重口径 778 只 · 11-23 盘前</div></div>
+  </div>
+  <ol class="findings">
+    <li><b>建仓在上市前最后 4 个交易日集中完成：</b>全批平均股票仓位从 11-16 的 56.71% 抬升至 11-20 的 90% 以上；可比 5 只中，国泰鑫汇（+68.6pct）、华泰柏瑞价值精选（+50.5pct）、汇添富均衡智选（+21.4pct）跃升最显著。招商价值 581080 以 99.65% 接近满仓。<span class="srcnote">来源：各基金上市交易公告书（截至 2026-11-16）／上市交易提示性公告（截至 2026-11-20）；证券时报、财联社 2026-11-23 报道（<b>非一手来源/需核实原文</b>）。</span></li>
+    <li><b>前十大重仓“换血”普遍：</b>在可取到两期前十大名单的 16 只中，仅大成红利 158902 前十成员完全不变；其余均出现 1–6 席更替。高频新进为北方华创（3 只）、招商轮船／紫金矿业／中国平安／中信证券／伊利股份／新产业（各 2 只）；高频退出为江苏银行（3 只）、中国海油／中国船舶／中国太保／新易盛／寒武纪（各 2 只）。<span class="srcnote">来源：PCF 申赎清单（2026-11-23 盘前披露，持仓快照 11-20）vs 上市交易公告书（截至 2026-11-16）；两期权重口径不同，见「数据口径」。</span></li>
+    <li><b>共识龙头与风格主线：</b>按 PCF 清单估算市值，贵州茅台约 7.85 亿元、美的集团约 5.80 亿元、宁德时代约 5.27 亿元居前三；宁德时代获 12 只 ETF 配置居首，中国石油、美的集团各 11 只。板块持仓市值占比银行 13.5%、硬件设备 8.11%、食品饮料 6.93%——红利/价值线以银行底仓为主，成长线集中于算力链（中际旭创、新易盛、寒武纪）与半导体。<span class="srcnote">来源：财联社／Wind、经济参考报 2026-11-23 报道（<b>非一手来源/需核实原文</b>）。</span></li>
+    <li><b>口径警示：</b>本批产品 11-23 首次上市，<b>不存在“上一交易日 PCF”</b>，故全部变化幅度以 11-16 上市公告书为基准。PCF 是一级市场最小申赎单位对应的股票篮子，并非基金实际组合；权重与股数为近似值，实际以定期报告为准。</li>
+  </ol>
+</div>
+
+<div class="notice">
+  <b>数据口径与限制（先读）：</b> ① PCF 于每交易日开市前披露，基于前一交易日日终组合编制，故 11-23 盘前 PCF 对应 <b>11-20 收盘</b>快照；② PCF 只列组合证券及数量/权重，<b>不含“股票仓位（占净值比）”字段</b>，仓位数据来自上市交易公告书／提示性公告及媒体转述；③ 本轮数据源未提供 PCF 每只成分股的<b>具体股数</b>，持股数量仅能取清单内股票只数，估算市值来自媒体/Wind 二次测算；④ 任何缺失字段均标“未披露/未取得”，不作推测填补。
+</div>
+
+<h2>一、各主动 ETF 每日涨跌对比</h2>
+<div class="card">
+  <div style="display:flex;justify-content:space-between;align-items:flex-start;flex-wrap:wrap;gap:8px">
+    <div>
+      <h3 style="margin:0">交易日涨跌幅对比 · <span id="quoteDateLab">2026-11-23</span></h3>
+      <div class="footnote" style="margin-top:4px">折线图：横轴为涨跌幅、纵轴为各 ETF，点按 A 股惯例着色（<span class="up">红涨</span>/<span class="down">绿跌</span>/灰平），自涨幅最高至最低排列。日期下拉按交易日<b>倒序</b>排列、默认最新交易日，可切换查看历史日期；当前共 <b id="dateCountLab">1</b> 个交易日数据，后续逐日累积。</div>
+    </div>
+    <select id="dateTabs" onchange="switchQuoteDate(this.value)" aria-label="选择交易日" style="margin:0;min-width:150px"></select>
+  </div>
+  <div class="tabs" style="margin-top:12px">
+    <div class="tab on" id="tabChartQ" onclick="toggleQuote('chart')">图</div>
+    <div class="tab" id="tabTableQ" onclick="toggleQuote('table')">表</div>
+  </div>
+  <div id="quoteChart"><div id="chartDaily" class="chart" style="height:640px"></div></div>
+  <div id="quoteTable" class="hide tblwrap" style="max-height:none">
+    <table>
+      <thead><tr><th>代码</th><th>简称</th><th>收盘价(元)</th><th>涨跌幅</th><th>振幅</th><th>成交额(亿元)</th></tr></thead>
+      <tbody id="quoteBody"></tbody>
+    </table>
+  </div>
+  <div class="src">数据来源：结构化行情接口，<b>2026-11-23 收盘</b>（一手行情）；<a href="https://finance.sina.com.cn/money/fund/original/2026-11-23/doc-iniztfna2284901.shtml" target="_blank">新浪基金《18只主动ETF首日成交额超80亿》2026-11-23</a>、财联社 2026-11-23 报道交叉核对（<b>非一手来源/需核实原文</b>）。<b>口径提示：</b>本批为首日上市，涨跌幅=二级市场收盘价相对上市前参考价（11-20 净值口径）的偏离，<b>非基金份额净值涨跌</b>，首日多数产品跌破 1 元面值。</div>
+</div>
+
+<div class="card">
+  <h3>交投活跃度：成交额与振幅对比（2026-11-23）</h3>
+  <div id="chartTurnover" class="chart sm"></div>
+  <div class="src">来源：结构化行情接口，2026-11-23 收盘（一手行情）；新浪基金 2026-11-23（<b>非一手来源/需核实原文</b>）。18 只全天成交额合计约 80.1 亿元，首尾相差约 4.5 倍。</div>
+</div>
+
+<div class="card">
+  <h3>首日涨跌结构要点</h3>
+  <ul style="font-size:12.5px;margin:0;padding-left:20px;">
+    <li><b>格局：</b>3 涨（华宝 158906 +1.69%、摩根 581000 +1.48%、天弘 158908 +0.52%）、2 平（国泰 158907、招商 581080）、13 跌。全天情绪修复：早盘全线飘绿→午盘 16 绿 2 红→收盘 3 红 2 平 13 绿。</li>
+    <li><b>跌幅居前：</b>易方达 581050 −1.69%、鹏华 158903 −1.67%、平安 581070 −1.57%；永赢 581060 午盘仍跌 1.18%，尾盘拉升收窄至 −0.20%。</li>
+    <li><b>分歧最大：</b>摩根 581000 振幅 4.95%（深 V，0.923→0.970）、华夏 581030 振幅 4.56%、招商 581080 振幅 4.24%；最平稳为易方达 1.79%、平安 1.86%、富国 1.91%。</li>
+    <li><b>交投集中：</b>永赢 581060 成交 9.92 亿元（换手 49.48%）居首，鹏华 158903 7.32 亿元次之；摩根 581000 仅 2.22 亿元垫底。</li>
+  </ul>
+  <div class="src">来源：新浪基金 2026-11-23（<b>非一手来源/需核实原文</b>）；结构化行情接口 2026-11-23 收盘。</div>
+</div>
+
+<h2>二、股票仓位：上市前 4 个交易日集中建仓</h2>
+<div class="card">
+  <div class="tabs">
+    <div class="tab on" id="tabChart1" onclick="toggleView('c1',true)">图</div>
+    <div class="tab" id="tabTable1" onclick="toggleView('c1',false)">表</div>
+  </div>
+  <div id="c1chart"><div id="chartPos" class="chart" style="height:660px"></div></div>
+  <div id="c1table" class="hide tblwrap">
+    <table>
+      <thead><tr><th>代码</th><th>简称</th><th>11-16 仓位</th><th>11-20 仓位</th><th>变化(pct)</th><th>口径/来源</th></tr></thead>
+      <tbody id="posBody"></tbody>
+    </table>
+  </div>
+  <div class="src">数据来源：各基金《上市交易公告书》（截至 2026-11-16，一手）；《上市交易提示性公告》（截至 2026-11-20，一手，经证券时报/财联社/经济参考报 2026-11-23 转述，<b>非一手来源/需核实原文</b>）；东方财富财富号 2026-11-21《18只主动ETF策略与仓位对照》（Wind Alice 测算，<b>非一手来源/需核实原文</b>）。“17 只平均 90.82%”为监控任务给定的 11-23 盘前基线，与媒体口径“除摩根外均超 80%、平均超 90%”方向一致。11-20 未取得逐只精确值者一律留空，区间口径仅在总体层面引用。</div>
+</div>
+
+<h2>三、前十大重仓股权重调整</h2>
+<div class="card">
+  <p style="margin-top:0;font-size:13px;color:var(--ink2)">选择基金查看 11-16 上市公告书前十大持仓与 11-20 PCF 前十大篮子的逐席对照。红色为新进，绿色删除线为退出。<b>两期权重口径不同</b>（占基金净值比 vs 篮子内占比），升降幅度含篮子归一化影响，仅作方向性参考。</p>
+  <select id="fundSel" onchange="renderHoldings()"></select>
+  <div class="rankgrid">
+    <div class="rankbox"><div class="hd">A ｜ 上市公告书前十大（截至 2026-11-16，占净值 %）</div><ol id="oldList"></ol></div>
+    <div class="rankbox"><div class="hd">B ｜ PCF 前十大篮子（截至 2026-11-20，篮子内 %）</div><ol id="newList"></ol></div>
+  </div>
+  <div id="changeTags" style="margin-top:12px;font-size:12px;"></div>
+  <div class="src">数据来源：PCF 申赎清单，2026-11-23 盘前披露（持仓快照 2026-11-20）；上市交易公告书，持仓截至 2026-11-16、2026-11-17 披露。逐只重仓股名单经行情数据接口与财联社 2026-11-23 报道交叉核对（媒体为<b>非一手来源/需核实原文</b>）。158908、158909 的 11-16 前十大名单未取得，标注为“未取得”。</div>
+</div>
+
+<div class="card">
+  <h3>前十大席位更替高频股（16 只可比基金）</h3>
+  <div id="chartChurn" class="chart sm"></div>
+  <div class="footnote">统计口径：对同时取得 11-16 与 11-20 前十大名单的 16 只基金逐只比较成员集合；红色=新进基金数，绿色=退出基金数。来源同上一节。</div>
+</div>
+
+<h2>四、共识龙头与风格主线</h2>
+<div class="two">
+  <div class="card">
+    <h3>PCF 估算持仓市值 TOP20 与配置家数</h3>
+    <div id="chartScale" class="chart"></div>
+    <div class="src">来源：财联社/Wind、经济参考报 2026-11-23（<b>非一手来源/需核实原文</b>）。估算方法：按清单持股数 × 最小申赎单位 × 2026-11-20 收盘价，含扩缩位误差，非精确持仓市值。</div>
+  </div>
+  <div class="card">
+    <h3>前十大持仓行业板块市值占比</h3>
+    <div id="chartInd" class="chart"></div>
+    <div class="src">来源：Wind、财联社 2026-11-23（<b>非一手来源/需核实原文</b>）。</div>
+  </div>
+</div>
+
+<div class="card">
+  <h3>风格主线拆解</h3>
+  <table style="font-size:12.5px;">
+    <thead><tr><th>主线</th><th>代表标的（PCF 前十大，2026-11-20）</th><th>载体产品</th><th>监控含义</th></tr></thead>
+    <tbody>
+      <tr><td><b>银行 / 红利</b></td><td style="text-align:left">中信银行4.17%、交通银行4.09%、建设银行3.97%（581070）；工行/中行/农行/建行普遍 2%–3%</td><td style="text-align:left">平安红利、大成红利、工银红利、鹏华价值、富国价值、华泰柏瑞价值</td><td style="text-align:left">银行板块占前十大市值 13.5%，为共识底仓；鹏华价值前十大 9 席金融、7 席银行</td></tr>
+      <tr><td><b>算力链 / 半导体</b></td><td style="text-align:left">寒武纪6.69%、海光信息4.02%（581060）；中微公司3.13%、华虹宏力2.27%（158900）；中际旭创5.48%、新易盛1.72%（581000）</td><td style="text-align:left">永赢景气、国泰鑫汇、摩根成长、天弘量化、华宝均衡</td><td style="text-align:left">硬件设备 8.11%、半导体 5.61%；国泰鑫汇呈“茅台/工行压舱 + 算力进攻”哑铃型</td></tr>
+      <tr><td><b>消费 / 白酒</b></td><td style="text-align:left">贵州茅台 8.59%（581050）、7.94%（158908）、5.97%（581010）、5.11%（158906）</td><td style="text-align:left">易方达品质、天弘量化、汇添富均衡、华宝均衡</td><td style="text-align:left">食品饮料占 6.93%；茅台估算合计持仓约 7.85 亿元居首，但 11-23 收跌 3.15%</td></tr>
+      <tr><td><b>独门重仓</b></td><td style="text-align:left">东山精密 4.71%（581000）；宇通客车 3.35%（581090）；中远海控 3.75%（158902）</td><td style="text-align:left">摩根成长、华泰柏瑞价值、大成红利</td><td style="text-align:left">独门股承载独立判断，超额弹性与踩坑风险同源</td></tr>
+    </tbody>
+  </table>
+  <div class="src">来源：沪深交易所 PCF（2026-11-23 盘前披露，持仓快照 2026-11-20）；经济参考报、华夏时报 2026-11-19/23 报道（<b>非一手来源/需核实原文</b>）。11-23 收盘点位：贵州茅台 1438.29 元（-3.15%）、美的集团 94.01 元（-0.85%）、宁德时代 227.36 元（-0.18%）。</div>
+</div>
+
+<h2>五、持股数量与估算规模</h2>
+<div class="card">
+  <div id="chartCount" class="chart sm"></div>
+  <div class="src">来源：证券时报 2026-11-23《18只主动ETF上市，火速完成建仓》（经网易转载，<b>非一手来源/需核实原文</b>）；PCF 清单，2026-11-23 盘前披露。仅取得 6 只精确清单股票数，其余标“未取得”。</div>
+  <p style="font-size:12.5px;color:var(--ink2)">全批 18 只 PCF 合计涉及 <b>926 只</b>股票（证券时报口径）／<b>778 只</b>（财联社“申赎清单所有股票”口径，两家统计口径不同）；汇添富均衡智选 480 只为最多，华泰柏瑞价值精选与易方达品质均衡各 35 只为最少。估算持仓市值超 1 亿元的个股近 90 只；中国银行、中国石化、京东方A、中国建筑、工商银行等估算持股量超 3000 万股。<span class="srcnote">来源：证券时报 2026-11-23（<b>非一手来源/需核实原文</b>）。</span></p>
+</div>
+
+<h2>六、数据口径与来源清单</h2>
+<div class="card">
+  <h3>口径提示（务必与定期报告区分）</h3>
+  <ol style="font-size:12.5px;">
+    <li><b>PCF ≠ 基金实际组合。</b>PCF 是一级市场最小申赎单位对应的股票篮子，用于申购赎回结算；据此估算的持股数量与权重为近似值，含最小申赎单位扩缩位、现金替代、停牌股等误差，不等同于基金实际组合，实际以定期报告为准。</li>
+    <li><b>仓位口径。</b>“股票仓位（占基金资产净值比）”不出现在 PCF 中，来自公告与媒体转述；11-16 与 11-20 两个时点不可混用。11-16 口径部分媒体按“股票市值/基金资产总值”测算，与占净值比存在小幅差异（如招商价值 91.39% vs 91.33%）。</li>
+    <li><b>无上一交易日基准。</b>本批 11-23 首日上市，11-20 盘前无本产品 PCF，故所有变化幅度均相对 11-16 上市公告书，非日环比。</li>
+    <li><b>权重可比性。</b>上市公告书前十大为“占净值比”，PCF 为“篮子内占比”，分母不同；席位更替（成员进出）比权重升降更可靠。</li>
+    <li><b>一手 vs 非一手。</b>交易所 PCF 与基金公告为一手；研报、财经媒体、第三方数据平台为<b>非一手来源/需核实原文</b>，本文已逐处标注。</li>
+  </ol>
+  <h3>来源清单</h3>
+  <div class="src" style="font-size:12px;">
+    [1] 沪深交易所主动管理 ETF 申赎清单（PCF），披露日 2026-11-23，持仓快照 2026-11-20 —— 一手。<br>
+    [2] 首批 18 只主动 ETF《上市交易公告书》，持仓截至 2026-11-16，披露日 2026-11-17 —— 一手。<br>
+    [3] 首批 18 只主动 ETF《上市交易提示性公告》，持仓截至 2026-11-20 —— 一手；经证券时报/财联社转述，<a href="https://m.163.com/news/article/LCDQKHSV0517BMJU.html" target="_blank">证券时报（网易转载）2026-11-23</a>、<a href="https://www.163.com/dy/article/LCDQ544U05198CJN.html" target="_blank">财联社（网易转载）2026-11-23</a>、<a href="https://finance.sina.com.cn/wm/2026-11-23/doc-inizszee2297754.shtml" target="_blank">经济参考报（新浪财经转载）2026-11-23</a> —— <b>非一手来源/需核实原文</b>。<br>
+    [4] <a href="https://caifuhao.eastmoney.com/news/20261121112516869830640" target="_blank">东方财富财富号《你买的基金，股票仓位可能只有三成》2026-11-21</a>，数据来源 Wind／Wind Alice 测算 —— <b>非一手来源/需核实原文</b>。<br>
+    [5] <a href="https://finance.sina.com.cn/roll/2026-11-19/doc-inizfuni6323389.shtml" target="_blank">华夏时报（新浪财经转载）《18只主动ETF下周上市》2026-11-19</a>、<a href="https://www.jjckb.cn/20261123/d4ecdc84bf284651b5342af4c4f965c4/c.html" target="_blank">经济参考网《深交所首批主动ETF平稳上市》2026-11-23</a>、<a href="https://finance.sina.com.cn/money/fund/original/2026-11-23/doc-iniztfnh0615409.shtml" target="_blank">新浪基金《首批主动ETF上市首日交投活跃》2026-11-23</a> —— <b>非一手来源/需核实原文</b>。<br>
+    [6] 行情数据接口 ETF 申赎清单成分股与重仓股快照，查询日 2026-11-23（与 [1][3] 交叉核对）。<br>
+    [7] 结构化行情接口，18 只主动 ETF 2026-11-23 收盘价/涨跌幅/振幅/成交额（一手行情）；<a href="https://finance.sina.com.cn/money/fund/original/2026-11-23/doc-iniztfna2284901.shtml" target="_blank">新浪基金《18只主动ETF首日成交额超80亿》2026-11-23</a>（<b>非一手来源/需核实原文</b>）。
+  </div>
+</div>
+
+<h2>七、数据验收 <span id="auditBadge" style="font-size:11px;font-weight:600;padding:2px 8px;border-radius:10px;margin-left:6px;vertical-align:middle"></span></h2>
+<div class="card" id="auditCard">
+  <div id="auditSummary" style="font-size:12.5px;color:var(--ink2);margin-bottom:8px"></div>
+  <div id="auditBody"></div>
+  <div class="src">验收逻辑在页面加载时对内置数据数组自动执行（标的数量、代码一致性、数值范围、日期格式与排序、字段缺失）；任何 <b>FAIL</b> 项须回到取数环节核实，不得直接交付。验收仅校验数据自洽性与完整性，<b>不替代对一手公告原文的核对</b>。</div>
+</div>
+
+<div class="disclaimer">
+  <b>免责声明</b>：以上内容基于公开数据和量化分析，仅供参考，不构成投资建议。市场有风险，投资需谨慎。任何投资决策应结合个人风险承受能力、资金状况和投资目标独立判断，必要时咨询持牌专业机构。过往表现不预示未来收益。
+</div>
+
+</div>
+
+<script>
+/* ==== REPLACE-START: 标的数据 funds ==== */
+var funds = [
+  {code:'581000',name:'摩根大盘成长',short:'摩根成长',p16:34.89,p20:null},
+  {code:'581010',name:'汇添富均衡智选',short:'汇添富均衡',p16:76.13,p20:97.54},
+  {code:'581020',name:'华安均衡慧选',short:'华安均衡',p16:58.79,p20:null},
+  {code:'581030',name:'华夏质量甄选',short:'华夏质量',p16:65.32,p20:null},
+  {code:'581050',name:'易方达品质均衡',short:'易方达品质',p16:50.04,p20:null},
+  {code:'581060',name:'永赢景气均衡',short:'永赢景气',p16:31.25,p20:null},
+  {code:'581070',name:'平安红利景气',short:'平安红利',p16:60.59,p20:null},
+  {code:'581080',name:'招商价值智选',short:'招商价值',p16:91.39,p20:99.65},
+  {code:'581090',name:'华泰柏瑞价值精选',short:'华泰柏瑞价值',p16:46.83,p20:97.32},
+  {code:'158900',name:'南方均衡配置',short:'南方均衡',p16:60.45,p20:null},
+  {code:'158901',name:'富国价值优选量化选股',short:'富国价值',p16:51.03,p20:null},
+  {code:'158902',name:'大成红利智选',short:'大成红利',p16:50.55,p20:null},
+  {code:'158903',name:'鹏华价值臻选',short:'鹏华价值',p16:62.02,p20:null},
+  {code:'158905',name:'工银红利',short:'工银红利',p16:50.36,p20:null},
+  {code:'158906',name:'华宝均衡精选',short:'华宝均衡',p16:73.90,p20:null},
+  {code:'158907',name:'国泰鑫汇均衡收益',short:'国泰鑫汇',p16:29.48,p20:98.07},
+  {code:'158908',name:'天弘均衡量化选股',short:'天弘量化',p16:62.32,p20:null},
+  {code:'158909',name:'建信均衡优选',short:'建信均衡',p16:65.46,p20:90}
+];
+
+/* ==== REPLACE-END: 标的数据 funds ==== */
+
+/* ==== REPLACE-START: 前十大持仓 holdings ==== */
+var holdings = [
+  {code:'581000', old:[['东山精密',5.03],['亿纬锂能',4.46],['中际旭创',3.81],['宁德时代',3.01],['沪电股份',2.92],['新易盛',1.63],['恩捷股份',1.26],['比亚迪',1.12],['生益科技',1.10],['中国船舶',1.02]],
+   nw:[['亿纬锂能',5.88],['中际旭创',5.48],['贵州茅台',5.18],['东山精密',4.71],['北方华创',4.03],['药明康德',3.92],['宁德时代',3.17],['沪电股份',3.08],['比亚迪',3.05],['恩捷股份',2.92]]},
+  {code:'581010', old:[['贵州茅台',5.30],['长江电力',4.98],['中国石油',2.35],['中国神华',1.94],['陕西煤业',1.48],['美的集团',1.40],['中国平安',1.20],['药明康德',1.20],['中国石化',1.18],['中际旭创',1.17]],
+   nw:[['长江电力',6.67],['贵州茅台',5.97],['中国石油',3.24],['中国神华',2.61],['陕西煤业',1.91],['美的集团',1.91],['中际旭创',1.58],['中国石化',1.58],['中国平安',1.56],['伊利股份',1.54]]},
+  {code:'581020', old:[['药明康德',2.99],['中国神华',2.58],['康龙化成',2.26],['凯莱英',2.23],['中国银行',2.17],['英科医疗',2.10],['宇通客车',2.10],['江苏银行',2.08],['中国太保',2.07],['美的集团',2.07]],
+   nw:[['药明康德',4.34],['中国神华',3.21],['宇通客车',2.70],['英科医疗',2.64],['康龙化成',2.64],['凯莱英',2.34],['中国银行',2.28],['美的集团',2.27],['新产业',2.19],['建设银行',2.19]]},
+  {code:'581030', old:[['海康威视',2.44],['华测检测',2.09],['华峰化学',2.01],['阳光电源',2.00],['中国海油',1.99],['华利集团',1.99],['潍柴动力',1.96],['桐昆股份',1.96],['迎驾贡酒',1.95],['星宇股份',1.88]],
+   nw:[['迈瑞医疗',2.98],['新产业',2.76],['伊利股份',2.71],['圆通速递',2.69],['海康威视',2.67],['牧原股份',2.67],['春秋航空',2.66],['华测检测',2.59],['华峰化学',2.57],['潍柴动力',2.56]]},
+  {code:'581050', old:[['贵州茅台',3.45],['宁德时代',3.43],['北方华创',3.30],['唐山港',2.51],['广深铁路',2.48],['中国石油',2.43],['泸州老窖',2.42],['恒瑞医药',2.41],['安琪酵母',2.37],['中国海油',2.31]],
+   nw:[['贵州茅台',8.59],['中国石油',4.20],['宁德时代',3.95],['招商轮船',3.75],['中国石化',3.63],['招商南油',3.55],['恒瑞医药',3.53],['中航沈飞',3.39],['北方华创',3.35],['紫金矿业',3.29]]},
+  {code:'581060', old:[['寒武纪',5.61],['海光信息',2.18],['中科曙光',2.10],['伟测科技',2.08],['国泰海通',2.06],['中芯国际',2.04],['圣邦股份',1.98],['中国船舶',1.93],['金钼股份',1.89],['浪潮信息',1.85]],
+   nw:[['寒武纪',6.69],['海光信息',4.02],['圣邦股份',3.34],['山东黄金',3.18],['国泰海通',3.16],['中国平安',3.15],['山金国际',3.14],['中信证券',3.13],['金钼股份',3.04],['华泰证券',2.63]]},
+  {code:'581070', old:[['中信银行',2.76],['交通银行',2.52],['建设银行',2.44],['中国银行',2.07],['招商银行',1.93],['工商银行',1.87],['伊利股份',1.86],['中国中车',1.76],['爱玛科技',1.74],['云南白药',1.70]],
+   nw:[['中信银行',4.17],['交通银行',4.09],['建设银行',3.97],['招商银行',3.69],['中国银行',3.53],['云南白药',3.38],['工商银行',2.93],['伊利股份',2.80],['北京银行',2.63],['羚锐制药',2.59]]},
+  {code:'581080', old:[['海康威视',3.19],['潍柴动力',2.98],['美亚光电',2.44],['视源股份',2.17],['川仪股份',2.10],['珀莱雅',1.92],['嘉友国际',1.78],['中信特钢',1.78],['华域汽车',1.76],['安图生物',1.74]],
+   nw:[['潍柴动力',3.73],['海康威视',3.53],['健康元',3.06],['美亚光电',2.76],['视源股份',2.59],['军信股份',2.50],['川仪股份',2.21],['华域汽车',2.11],['中信特钢',2.06],['国信证券',1.99]]},
+  {code:'581090', old:[['中煤能源',1.80],['中国太保',1.79],['青岛银行',1.79],['齐鲁银行',1.78],['江苏银行',1.77],['瀚蓝环境',1.77],['渝农商行',1.77],['电投能源',1.77],['杭州银行',1.77],['长沙银行',1.76]],
+   nw:[['宇通客车',3.35],['瀚蓝环境',3.20],['杭州银行',3.20],['中煤能源',3.19],['招商轮船',3.16],['江苏银行',3.14],['青岛银行',3.12],['渝农商行',3.10],['苏州银行',3.10],['常熟银行',3.09]]},
+  {code:'158900', old:[['美的集团',1.83],['农业银行',1.52],['交通银行',1.51],['工商银行',1.51],['中国银行',1.51],['中国神华',1.50],['建设银行',1.50],['中信银行',1.21],['长江电力',1.21],['江苏银行',1.21]],
+   nw:[['中微公司',3.13],['美的集团',2.84],['交通银行',2.63],['中国银行',2.62],['农业银行',2.60],['建设银行',2.60],['工商银行',2.59],['中国神华',2.49],['华虹宏力',2.27],['长江电力',2.08]]},
+  {code:'158901', old:[['工商银行',1.40],['格力电器',1.37],['中国银行',1.31],['美的集团',1.31],['兴业银行',1.25],['中国平安',1.18],['江苏银行',1.18],['农业银行',1.09],['中国石油',1.07],['南京银行',0.85]],
+   nw:[['工商银行',3.14],['格力电器',3.01],['中国银行',2.69],['美的集团',2.69],['兴业银行',2.64],['中国平安',2.51],['江苏银行',2.48],['农业银行',2.24],['中国石油',2.10],['中国神华',1.77]]},
+  {code:'158902', old:[['中远海控',1.82],['广汇能源',1.16],['陕西煤业',1.08],['潞安环能',1.06],['中国银行',1.02],['海澜之家',1.01],['山煤国际',0.99],['邮储银行',0.99],['格力电器',0.93],['中谷物流',0.93]],
+   nw:[['中远海控',3.75],['广汇能源',2.31],['陕西煤业',2.25],['中国银行',2.13],['潞安环能',2.08],['格力电器',2.06],['海澜之家',2.00],['邮储银行',1.99],['山煤国际',1.94],['中谷物流',1.86]]},
+  {code:'158903', old:[['中国平安',3.18],['招商银行',3.08],['美的集团',3.03],['建设银行',2.30],['农业银行',1.95],['兴业银行',1.90],['宁波银行',1.61],['中信证券',1.51],['交通银行',1.45],['江苏银行',1.34]],
+   nw:[['中国平安',5.19],['美的集团',5.13],['招商银行',4.98],['建设银行',3.96],['农业银行',3.17],['兴业银行',3.10],['宁波银行',2.77],['中信证券',2.50],['交通银行',2.39],['中国太保',2.27]]},
+  {code:'158905', old:[['新奥股份',2.19],['招商银行',2.07],['广汇能源',1.96],['宁德时代',1.93],['神火股份',1.92],['藏格矿业',1.91],['中海油服',1.88],['中集集团',1.84],['国电南瑞',1.82],['中国船舶',1.71]],
+   nw:[['国电南瑞',4.13],['藏格矿业',4.04],['新奥股份',3.81],['中国船舶',3.43],['招商银行',3.40],['国电电力',3.08],['特变电工',3.00],['中集集团',2.98],['顺丰控股',2.97],['海博思创',2.95]]},
+  {code:'158906', old:[['贵州茅台',3.14],['中信证券',3.08],['东方财富',3.06],['华勤技术',2.02],['乐鑫科技',2.01],['世纪华通',1.81],['兴业银行',1.70],['招商银行',1.68],['寒武纪',1.67],['同花顺',1.64]],
+   nw:[['贵州茅台',5.11],['中信证券',3.14],['东方财富',3.10],['华勤技术',2.61],['世纪华通',2.57],['乐鑫科技',2.28],['中控技术',2.08],['同花顺',2.05],['北方华创',1.99],['紫金矿业',1.96]]},
+  {code:'158907', old:[['贵州茅台',1.89],['工商银行',1.83],['药明康德',1.46],['盛弘股份',1.24],['立讯精密',1.12],['新易盛',1.10],['力鼎光电',1.08],['万华化学',1.05],['中际旭创',1.03],['寒武纪',0.91]],
+   nw:[['贵州茅台',3.30],['中国平安',2.71],['北方华创',2.57],['药明康德',2.50],['中信证券',2.31],['大族激光',2.21],['万华化学',2.15],['招商银行',2.15],['世纪华通',2.10],['工商银行',2.04]]},
+  {code:'158908', old:null,
+   nw:[['贵州茅台',7.94],['中国平安',2.67],['宁德时代',2.43],['招商银行',2.35],['紫金矿业',2.28],['美的集团',2.03],['兴业银行',1.74],['伊利股份',1.60],['长江电力',1.52],['中信证券',1.49]]},
+  {code:'158909', old:null,
+   nw:[['宇通客车',3.10],['国泰海通',2.75],['美的集团',2.56],['宁德时代',2.31],['牧原股份',2.27],['海光信息',2.22],['中芯国际',2.12],['中信证券',2.06],['北方华创',1.96],['工商银行',1.94]]}
+];
+
+/* ==== REPLACE-END: 辅助图表数据（churn/scale/ind/count） ==== */
+
+function toggleView(prefix, showChart){
+  document.getElementById(prefix + 'chart').className = showChart ? '' : 'hide';
+  document.getElementById(prefix + 'table').className = showChart ? 'hide' : 'tblwrap';
+  document.getElementById('tabChart1').className = showChart ? 'tab on' : 'tab';
+  document.getElementById('tabTable1').className = showChart ? 'tab' : 'tab on';
+}
+
+function buildPosTable(){
+  var body = document.getElementById('posBody');
+  var html = '';
+  for (var i = 0; i < funds.length; i++){
+    var f = funds[i];
+    var d = (f.p20 === null) ? '<span class="na">未取得</span>' : '<span class="up">' + (f.code === '158909' ? '约+' : '+') + (f.p20 - f.p16).toFixed(2) + '</span>';
+    var p20txt = (f.p20 === null) ? '<span class="na">未披露/未取得</span>' : f.p20.toFixed(2) + '%';
+    if (f.code === '158909') { p20txt = '约90%（媒体口径）'; }
+    html += '<tr><td>' + f.code + '</td><td>' + f.name + '</td><td>' + f.p16.toFixed(2) + '%</td><td>' + p20txt + '</td><td>' + d + '</td><td style="text-align:left">' + (f.p20 === null ? '11-20 逐只值未取得' : '公告/提示性公告') + '</td></tr>';
+  }
+  body.innerHTML = html;
+}
+
+function renderHoldings(){
+  var sel = document.getElementById('fundSel');
+  var code = sel.value;
+  var rec = null;
+  for (var i = 0; i < holdings.length; i++){ if (holdings[i].code === code){ rec = holdings[i]; break; } }
+  if (!rec) return;
+  var oldNames = [], newNames = [];
+  var k;
+  if (rec.old !== null){ for (k = 0; k < rec.old.length; k++){ oldNames.push(rec.old[k][0]); } }
+  for (k = 0; k < rec.nw.length; k++){ newNames.push(rec.nw[k][0]); }
+  var oldHtml = '', newHtml = '';
+  if (rec.old === null){
+    oldHtml = '<li class="na">11-16 前十大名单未取得</li>';
+  } else {
+    for (k = 0; k < rec.old.length; k++){
+      var cls = (newNames.indexOf(rec.old[k][0]) >= 0) ? '' : ' class="gone"';
+      oldHtml += '<li' + cls + '>' + rec.old[k][0] + ' <span class="delta">' + rec.old[k][1].toFixed(2) + '%</span></li>';
+    }
+  }
+  for (k = 0; k < rec.nw.length; k++){
+    var isNew = (rec.old !== null && oldNames.indexOf(rec.nw[k][0]) < 0);
+    newHtml += '<li' + (isNew ? ' class="new"' : '') + '>' + rec.nw[k][0] + ' <span class="delta">' + rec.nw[k][1].toFixed(2) + '%</span>' + (isNew ? ' <b>↑新进</b>' : '') + '</li>';
+  }
+  document.getElementById('oldList').innerHTML = oldHtml;
+  document.getElementById('newList').innerHTML = newHtml;
+  var ins = [], outs = [];
+  for (k = 0; k < rec.nw.length; k++){ if (rec.old !== null && oldNames.indexOf(rec.nw[k][0]) < 0){ ins.push(rec.nw[k][0]); } }
+  if (rec.old !== null){ for (k = 0; k < rec.old.length; k++){ if (newNames.indexOf(rec.old[k][0]) < 0){ outs.push(rec.old[k][0]); } } }
+  var tagHtml = '<b>席位变动：</b>';
+  if (rec.old === null){
+    tagHtml += '<span class="tag flat">基线未取得，无法比较</span>';
+  } else if (ins.length === 0 && outs.length === 0){
+    tagHtml += '<span class="tag flat">前十大成员完全不变，仅权重调整</span>';
+  } else {
+    for (k = 0; k < ins.length; k++){ tagHtml += '<span class="tag in">新进 ' + ins[k] + '</span>'; }
+    for (k = 0; k < outs.length; k++){ tagHtml += '<span class="tag out">退出 ' + outs[k] + '</span>'; }
+  }
+  document.getElementById('changeTags').innerHTML = tagHtml;
+}
+
+function initSel(){
+  var sel = document.getElementById('fundSel');
+  var html = '';
+  for (var i = 0; i < holdings.length; i++){
+    var f = holdings[i];
+    var nm = f.code;
+    for (var j = 0; j < funds.length; j++){ if (funds[j].code === f.code){ nm = f.code + '  ' + funds[j].name; break; } }
+    html += '<option value="' + f.code + '">' + nm + '</option>';
+  }
+  sel.innerHTML = html;
+  sel.value = '581080';
+  renderHoldings();
+}
+
+/* ==== REPLACE-END: 前十大持仓 holdings ==== */
+
+/* ==== REPLACE-START: 辅助图表数据（churn/scale/ind/count） ==== */
+// 逐日涨跌数据：key 为交易日；后续每日在此追加即可累积对比
+var quotesByDate = {
+  '2026-11-23': [
+    {code:'158906',name:'华宝均衡',price:0.962,chg:1.69,amp:4.23,amt:2.97},
+    {code:'581000',name:'摩根成长',price:0.963,chg:1.48,amp:4.95,amt:2.22},
+    {code:'158908',name:'天弘量化',price:0.970,chg:0.52,amp:3.73,amt:2.90},
+    {code:'158907',name:'国泰鑫汇',price:0.986,chg:0.00,amp:2.74,amt:5.35},
+    {code:'581080',name:'招商价值',price:0.967,chg:0.00,amp:4.24,amt:3.55},
+    {code:'581060',name:'永赢景气',price:1.011,chg:-0.20,amp:2.17,amt:9.92},
+    {code:'158900',name:'南方均衡',price:0.988,chg:-0.30,amp:3.83,amt:5.41},
+    {code:'581010',name:'汇添富均衡',price:0.985,chg:-0.61,amp:3.94,amt:4.04},
+    {code:'581020',name:'华安均衡',price:0.984,chg:-0.61,amp:2.12,amt:5.13},
+    {code:'581030',name:'华夏质量',price:0.981,chg:-0.61,amp:4.56,amt:2.73},
+    {code:'158909',name:'建信均衡',price:0.980,chg:-0.61,amp:3.25,amt:4.03},
+    {code:'158902',name:'大成红利',price:0.984,chg:-0.91,amp:2.92,amt:4.26},
+    {code:'158901',name:'富国价值',price:0.986,chg:-1.10,amp:1.91,amt:4.07},
+    {code:'581090',name:'华泰柏瑞价值',price:0.987,chg:-1.10,amp:2.51,amt:5.50},
+    {code:'158905',name:'工银红利',price:0.975,chg:-1.32,amp:3.44,amt:3.63},
+    {code:'581070',name:'平安红利',price:1.004,chg:-1.57,amp:1.86,amt:4.16},
+    {code:'158903',name:'鹏华价值',price:1.001,chg:-1.67,amp:2.26,amt:7.32},
+    {code:'581050',name:'易方达品质',price:0.990,chg:-1.69,amp:1.79,amt:2.89}
+  ]
+};
+
+var currentQuoteDate = '2026-11-23'; /* REPLACE: 报告日 */
+
+function chgColor(v){
+  if (v > 0) return C_UP;
+  if (v < 0) return C_DOWN;
+  return '#95a3b0';
+}
+
+function toggleQuote(show){
+  document.getElementById('quoteChart').className = show === 'chart' ? '' : 'hide';
+  document.getElementById('quoteTable').className = show === 'chart' ? 'hide' : 'tblwrap';
+  document.getElementById('tabChartQ').className = show === 'chart' ? 'tab on' : 'tab';
+  document.getElementById('tabTableQ').className = show === 'chart' ? 'tab' : 'tab on';
+}
+
+function dateKeys(){
+  // 交易日倒序：最新日期在前
+  var ks = [];
+  for (var d in quotesByDate){ if (quotesByDate.hasOwnProperty(d)) ks.push(d); }
+  ks.sort(function(a,b){ return a < b ? 1 : (a > b ? -1 : 0); });
+  return ks;
+}
+
+function initDateTabs(){
+  var box = document.getElementById('dateTabs');
+  var ks = dateKeys();
+  var html = '';
+  for (var i = 0; i < ks.length; i++){
+    var d = ks[i];
+    html += '<option value="' + d + '"' + (d === currentQuoteDate ? ' selected' : '') + '>' + d + '</option>';
+  }
+  box.innerHTML = html;
+  // 默认最新交易日：当前日期不在数据中或为空时回退到最新
+  if (ks.length && ks.indexOf(currentQuoteDate) < 0) currentQuoteDate = ks[0];
+  box.value = currentQuoteDate;
+  var cnt = document.getElementById('dateCountLab');
+  if (cnt) cnt.textContent = ks.length;
+}
+
+function switchQuoteDate(d){
+  currentQuoteDate = d;
+  initDateTabs();
+  document.getElementById('quoteDateLab').textContent = d;
+  chartDaily();
+  buildQuoteTable();
+  chartTurnover();
+  var h3 = document.querySelector('#chartTurnover');
+  if (h3 && h3.previousElementSibling) h3.previousElementSibling.textContent = '交投活跃度：成交额与振幅对比（' + d + '）';
+  runDataAudit();
+}
+
+function buildQuoteTable(){
+  var arr = quotesByDate[currentQuoteDate].slice().sort(function(a,b){ return b.chg - a.chg; });
+  var html = '';
+  for (var i = 0; i < arr.length; i++){
+    var q = arr[i];
+    var cls = q.chg > 0 ? 'up' : (q.chg < 0 ? 'down' : '');
+    var sign = q.chg > 0 ? '+' : '';
+    var chgTxt = q.chg === 0 ? '0.00%' : sign + q.chg.toFixed(2) + '%';
+    html += '<tr><td>' + q.code + '</td><td>' + q.name + '</td><td>' + q.price.toFixed(3) + '</td><td class="' + cls + '">' + chgTxt + '</td><td>' + q.amp.toFixed(2) + '%</td><td>' + q.amt.toFixed(2) + '</td></tr>';
+  }
+  document.getElementById('quoteBody').innerHTML = html;
+}
+
+var C_UP = '#c0392b', C_DOWN = '#1e8449', C_ACC = '#1f4e79', C_LIGHT = '#9fb6ca', C_INK = '#4b5b6b';
+
+function chartPos(){
+  var el = document.getElementById('chartPos');
+  if (!el) return;
+  var c = echarts.init(el);
+  var cats = [], p16 = [], p20 = [];
+  for (var i = 0; i < funds.length; i++){
+    cats.push(funds[i].short + '  ' + funds[i].code);
+    p16.push(funds[i].p16);
+    p20.push(funds[i].p20);
+  }
+  // y 轴类目自下而上绘制，反转让清单首只显示在顶部
+  cats.reverse(); p16.reverse(); p20.reverse();
+  c.setOption({
+    tooltip: { trigger: 'axis', axisPointer: { type: 'shadow' }, valueFormatter: function(v){ return v === null || typeof v === 'undefined' ? '未取得' : v.toFixed(2) + '%'; } },
+    legend: { data: ['11-16 上市公告书', '11-20 最新(PCF/提示公告)'], top: 4, textStyle: { color: C_INK } },
+    grid: { left: 150, right: 46, top: 40, bottom: 30 },
+    xAxis: { type: 'value', name: '股票仓位(%)', max: 100, splitLine: { lineStyle: { color: '#edf1f4' } }, axisLabel: { color: C_INK, formatter: '{value}%' } },
+    yAxis: { type: 'category', data: cats, axisLabel: { fontSize: 10, color: C_INK, margin: 10 }, axisLine: { lineStyle: { color: '#c8d2db' } } },
+    series: [
+      { name: '11-16 上市公告书', type: 'bar', data: p16, itemStyle: { color: C_LIGHT }, barMaxWidth: 12 },
+      { name: '11-20 最新(PCF/提示公告)', type: 'bar', data: p20, itemStyle: { color: C_UP }, barMaxWidth: 12 }
+    ]
+  });
+}
+
+// 席位更替数据（共享给图表与验收）
+var churnData = {
+  names: ['江苏银行','北方华创','中国海油','中国船舶','中国太保','新易盛','寒武纪','招商轮船','紫金矿业','中国平安','中信证券','伊利股份','新产业'],
+  ins:   [1,3,0,0,1,0,0,2,2,2,2,2,2],
+  outs:  [3,0,2,2,2,2,2,0,0,0,0,0,0]
+};
+
+function chartChurn(){
+  var el = document.getElementById('chartChurn');
+  if (!el) return;
+  var c = echarts.init(el);
+  var names = churnData.names, ins = churnData.ins, outs = churnData.outs;
+  c.setOption({
+    tooltip: { trigger: 'axis' },
+    legend: { data: ['新进基金数','退出基金数'], top: 4, textStyle: { color: C_INK } },
+    grid: { left: 44, right: 16, top: 38, bottom: 70 },
+    xAxis: { type: 'category', data: names, axisLabel: { rotate: 52, fontSize: 10, color: C_INK } },
+    yAxis: { type: 'value', name: '基金数', minInterval: 1, splitLine: { lineStyle: { color: '#edf1f4' } }, axisLabel: { color: C_INK } },
+    series: [
+      { name: '新进基金数', type: 'bar', data: ins, itemStyle: { color: C_UP } },
+      { name: '退出基金数', type: 'bar', data: outs, itemStyle: { color: C_DOWN } }
+    ]
+  });
+}
+
+// 估算持仓市值 TOP20（共享给图表与验收）
+var scaleData = {
+  names: ['贵州茅台','美的集团','宁德时代','招商银行','药明康德','中信证券','中国石油','中国平安','江苏银行','北方华创','伊利股份','长江电力','中国神华','中际旭创','工商银行','中国太保','紫金矿业','宇通客车','建设银行','中远海控'],
+  vals:  [7.85,5.80,5.27,5.13,4.65,4.39,4.38,4.05,3.90,3.79,3.69,3.67,3.55,3.43,3.20,3.15,3.15,3.13,3.13,3.07],
+  cnts:  [6,11,12,9,9,9,11,7,10,null,9,8,10,6,7,10,9,7,7,10]
+};
+
+function chartScale(){
+  var el = document.getElementById('chartScale');
+  if (!el) return;
+  var c = echarts.init(el);
+  var names = scaleData.names, vals = scaleData.vals, cnts = scaleData.cnts;
+  c.setOption({
+    tooltip: { trigger: 'axis' },
+    legend: { data: ['估算持仓市值(亿元)','配置ETF数'], top: 4, textStyle: { color: C_INK } },
+    grid: { left: 46, right: 44, top: 38, bottom: 82 },
+    xAxis: { type: 'category', data: names, axisLabel: { rotate: 58, fontSize: 9, color: C_INK } },
+    yAxis: [
+      { type: 'value', name: '亿元', splitLine: { lineStyle: { color: '#edf1f4' } }, axisLabel: { color: C_INK } },
+      { type: 'value', name: '只', minInterval: 2, splitLine: { show: false }, axisLabel: { color: C_INK } }
+    ],
+    series: [
+      { name: '估算持仓市值(亿元)', type: 'bar', data: vals, itemStyle: { color: C_ACC } },
+      { name: '配置ETF数', type: 'line', yAxisIndex: 1, data: cnts, itemStyle: { color: C_UP }, symbolSize: 6 }
+    ]
+  });
+}
+
+// 行业板块市值占比（共享给图表与验收）
+var indData = [
+  {name:'银行',value:13.50},{name:'硬件设备',value:8.11},{name:'食品饮料',value:6.93},
+  {name:'非银金融',value:6.63},{name:'交通运输',value:6.11},{name:'半导体',value:5.61},
+  {name:'电气设备',value:5.19},{name:'医药生物',value:5.01},{name:'有色金属',value:4.99},
+  {name:'机械',value:4.72},{name:'其他',value:33.20}
+];
+
+function chartInd(){
+  var el = document.getElementById('chartInd');
+  if (!el) return;
+  var c = echarts.init(el);
+  var data = indData;
+  c.setOption({
+    tooltip: { trigger: 'item', formatter: '{b}: {c}%' },
+    legend: { type: 'scroll', orient: 'vertical', right: 4, top: 16, textStyle: { fontSize: 10, color: C_INK } },
+    series: [{
+      type: 'pie', radius: ['38%','68%'], center: ['36%','52%'],
+      label: { formatter: '{b}\n{d}%', fontSize: 10, color: C_INK },
+      data: data
+    }]
+  });
+}
+
+// PCF 清单股票只数（共享给图表与验收）
+var countData = {
+  names: ['华泰柏瑞价值精选(581090)','易方达品质均衡(581050)','招商价值(581080)','富国价值优选(158901)','天弘均衡量化(158908)','汇添富均衡智选(581010)'],
+  vals:  [35,35,178,240,329,480]
+};
+
+function chartCount(){
+  var el = document.getElementById('chartCount');
+  if (!el) return;
+  var c = echarts.init(el);
+  c.setOption({
+    tooltip: { trigger: 'axis' },
+    grid: { left: 210, right: 36, top: 22, bottom: 34 },
+    xAxis: { type: 'value', name: 'PCF 清单股票只数', splitLine: { lineStyle: { color: '#edf1f4' } }, axisLabel: { color: C_INK } },
+    yAxis: { type: 'category', data: countData.names, axisLabel: { fontSize: 11, color: C_INK, margin: 14 } },
+    series: [{ type: 'bar', data: countData.vals, itemStyle: { color: C_ACC }, label: { show: true, position: 'right', fontSize: 10, color: C_INK } }]
+  });
+}
+
+function chartDaily(){
+  var el = document.getElementById('chartDaily');
+  if (!el) return;
+  var inst = echarts.getInstanceByDom(el);
+  if (inst) { inst.dispose(); }
+  var c = echarts.init(el);
+  var arr = quotesByDate[currentQuoteDate].slice().sort(function(a,b){ return b.chg - a.chg; });
+  var names = [], data = [];
+  for (var i = 0; i < arr.length; i++){
+    names.push(arr[i].name + ' ' + arr[i].code);
+    data.push({ value: arr[i].chg, itemStyle: { color: chgColor(arr[i].chg) } });
+  }
+  // ECharts 类目轴自下而上绘制，反转数组让涨幅最高显示在顶部
+  names.reverse();
+  data.reverse();
+  c.setOption({
+    tooltip: { trigger: 'item', formatter: function(p){
+      var v = p.value;
+      return p.name + '<br/>涨跌幅：' + (v > 0 ? '+' : '') + v.toFixed(2) + '%';
+    } },
+    grid: { left: 150, right: 62, top: 30, bottom: 46 },
+    xAxis: { type: 'value', name: '涨跌幅(%)', min: -2, max: 2, splitLine: { lineStyle: { color: '#edf1f4' } }, axisLabel: { color: C_INK, formatter: '{value}%' } },
+    yAxis: { type: 'category', data: names, axisLabel: { fontSize: 11, color: C_INK, margin: 10 }, axisLine: { lineStyle: { color: '#c8d2db' } } },
+    series: [{
+      type: 'line',
+      data: data,
+      symbol: 'circle',
+      symbolSize: 10,
+      lineStyle: { color: '#aebcca', width: 1.6 },
+      label: { show: true, position: 'right', fontSize: 10, color: C_INK, formatter: function(p){ return (p.value > 0 ? '+' : '') + p.value.toFixed(2) + '%'; } },
+      markLine: { silent: true, symbol: 'none', lineStyle: { color: '#b7c2cc', type: 'dashed' }, data: [{ xAxis: 0 }] }
+    }]
+  });
+}
+
+function chartTurnover(){
+  var el = document.getElementById('chartTurnover');
+  if (!el) return;
+  var inst = echarts.getInstanceByDom(el);
+  if (inst) { inst.dispose(); }
+  var c = echarts.init(el);
+  var arr = (quotesByDate[currentQuoteDate] || []).slice().sort(function(a,b){ return b.amt - a.amt; });
+  // 标签与柱子严格一一对应：把「简称+代码」直接作为该类目的 data，
+  // 不再用 formatter + 外部索引推断（索引漂移会导致基金名与柱子错位）。
+  var names = [], amts = [], amps = [];
+  for (var i = 0; i < arr.length; i++){
+    names.push(arr[i].name + '\n' + arr[i].code);
+    amts.push(arr[i].amt);
+    amps.push(arr[i].amp);
+  }
+  c.setOption({
+    tooltip: { trigger: 'axis' },
+    legend: { data: ['成交额(亿元)','振幅(%)'], top: 4, textStyle: { color: C_INK } },
+    grid: { left: 46, right: 46, top: 38, bottom: 100 },
+    xAxis: { type: 'category', data: names, axisLabel: { rotate: 45, fontSize: 9, lineHeight: 12, color: C_INK } },
+    yAxis: [
+      { type: 'value', name: '亿元', splitLine: { lineStyle: { color: '#edf1f4' } }, axisLabel: { color: C_INK } },
+      { type: 'value', name: '振幅%', splitLine: { show: false }, axisLabel: { color: C_INK } }
+    ],
+    series: [
+      { name: '成交额(亿元)', type: 'bar', data: amts, itemStyle: { color: C_ACC } },
+      { name: '振幅(%)', type: 'line', yAxisIndex: 1, data: amps, itemStyle: { color: '#d98b2b' }, symbolSize: 6 }
+    ]
+  });
+}
+
+// 数据验收：页面加载时自动执行，校验数据自洽性与完整性
+function runDataAudit(){
+  var rows = [], pass = 0, fail = 0;
+  function add(name, ok, detail){ rows.push({name:name, ok:ok, detail:detail || ''}); ok ? pass++ : fail++; }
+  var ks = dateKeys();
+  var expectedCodes = ['581000','581010','581020','581030','581050','581060','581070','581080','581090','158900','158901','158902','158903','158905','158906','158907','158908','158909'];
+
+  // 1. 标的数量与代码一致性
+  add('标的数量 = 18', funds.length === 18, '实际 ' + funds.length + ' 只');
+  var codes = funds.map(function(f){ return f.code; });
+  var missing = expectedCodes.filter(function(c){ return codes.indexOf(c) < 0; });
+  var extra = codes.filter(function(c){ return expectedCodes.indexOf(c) < 0; });
+  add('标的代码清单一致', missing.length === 0 && extra.length === 0,
+      (missing.length ? '缺失:' + missing.join(',') : '') + (extra.length ? ' 多余:' + extra.join(',') : ''));
+  var dup = codes.filter(function(c,i){ return codes.indexOf(c) !== i; });
+  add('标的代码无重复', dup.length === 0, dup.join(','));
+
+  // 2. 仓位数值范围（null 视为未取得，不计失败）
+  var badP16 = funds.filter(function(f){ return f.p16 !== null && (typeof f.p16 !== 'number' || f.p16 < 0 || f.p16 > 100); });
+  var badP20 = funds.filter(function(f){ return f.p20 !== null && (typeof f.p20 !== 'number' || f.p20 < 0 || f.p20 > 100); });
+  add('仓位数值在 0–100%', badP16.length === 0 && badP20.length === 0,
+      badP16.concat(badP20).map(function(f){ return f.code; }).join(','));
+
+  // 3. 前十大重仓数据验收（holdings）
+  var holdCodes = holdings.map(function(h){ return h.code; });
+  add('前十大记录数 = 18', holdings.length === 18, '实际 ' + holdings.length);
+  var hcMiss = holdCodes.filter(function(c){ return expectedCodes.indexOf(c) < 0; });
+  var hcDup = holdCodes.filter(function(c,i){ return holdCodes.indexOf(c) !== i; });
+  add('前十大基金代码一致/无重复', hcMiss.length === 0 && hcDup.length === 0, hcMiss.concat(hcDup).join(','));
+  var hcAbsent = expectedCodes.filter(function(c){ return holdCodes.indexOf(c) < 0; });
+  add('18 只基金前十大齐全', hcAbsent.length === 0, hcAbsent.length ? '缺:' + hcAbsent.join(',') : '');
+  var badHold = [];
+  for (var h = 0; h < holdings.length; h++){
+    var rec = holdings[h];
+    if (rec.old !== null && (!Array.isArray(rec.old) || rec.old.length !== 10)) badHold.push(rec.code + '.old=' + (rec.old ? rec.old.length : 'null'));
+    if (!Array.isArray(rec.nw) || rec.nw.length !== 10) badHold.push(rec.code + '.nw=' + (rec.nw ? rec.nw.length : 'null'));
+    var lists = [rec.old, rec.nw];
+    for (var li = 0; li < lists.length; li++){
+      var lst = lists[li];
+      if (lst === null) continue;
+      var seen = {};
+      for (var si = 0; si < lst.length; si++){
+        var it = lst[si];
+        if (!Array.isArray(it) || it.length !== 2 || typeof it[0] !== 'string' || !it[0] || typeof it[1] !== 'number' || it[1] <= 0 || it[1] > 100){
+          badHold.push(rec.code + ' 持仓项非法'); break;
+        }
+        if (seen[it[0]]){ badHold.push(rec.code + ' 重复股 ' + it[0]); break; }
+        seen[it[0]] = 1;
+      }
+    }
+  }
+  add('前十大各 10 席且权重合法', badHold.length === 0, badHold.slice(0,6).join('; '));
+
+  // 4. 席位更替数据验收（churnData）
+  var cl = churnData.names.length;
+  add('更替股三数组等长', churnData.ins.length === cl && churnData.outs.length === cl,
+      'names=' + cl + ' ins=' + churnData.ins.length + ' outs=' + churnData.outs.length);
+  var badChurn = [];
+  for (var ci = 0; ci < cl; ci++){
+    if (!churnData.names[ci]) badChurn.push('名称空@' + ci);
+    if (!(churnData.ins[ci] >= 0 && churnData.ins[ci] <= 18 && churnData.ins[ci] % 1 === 0)) badChurn.push('新进@' + ci);
+    if (!(churnData.outs[ci] >= 0 && churnData.outs[ci] <= 18 && churnData.outs[ci] % 1 === 0)) badChurn.push('退出@' + ci);
+  }
+  add('更替计数为 0–18 整数', badChurn.length === 0, badChurn.join(','));
+  var dupCn = churnData.names.filter(function(n,i){ return churnData.names.indexOf(n) !== i; });
+  add('更替股名称无重复', dupCn.length === 0, dupCn.join(','));
+
+  // 5. 估算市值数据验收（scaleData）
+  var sl = scaleData.names.length;
+  add('市值三数组等长', scaleData.vals.length === sl && scaleData.cnts.length === sl,
+      'names=' + sl + ' vals=' + scaleData.vals.length + ' cnts=' + scaleData.cnts.length);
+  var badScale = [];
+  for (var sc = 0; sc < sl; sc++){
+    if (!scaleData.names[sc]) badScale.push('名称空@' + sc);
+    if (!(scaleData.vals[sc] > 0)) badScale.push('市值@' + sc);
+    if (sc > 0 && scaleData.vals[sc] > scaleData.vals[sc-1]) badScale.push('未降序@' + sc);
+    var cn = scaleData.cnts[sc];
+    if (cn !== null && !(cn >= 0 && cn <= 18 && cn % 1 === 0)) badScale.push('配置数@' + sc);
+  }
+  add('市值正数/配置数 0–18/降序', badScale.length === 0, badScale.join(','));
+  var dupSn = scaleData.names.filter(function(n,i){ return scaleData.names.indexOf(n) !== i; });
+  add('市值股票名称无重复', dupSn.length === 0, dupSn.join(','));
+
+  // 6. 行业占比验收（indData）
+  var indSum = indData.reduce(function(s,d){ return s + d.value; }, 0);
+  var badInd = indData.filter(function(d){ return !d.name || !(d.value >= 0 && d.value <= 100); });
+  add('行业占比字段合法', badInd.length === 0, badInd.map(function(d){ return d.name; }).join(','));
+  add('行业占比合计 ≈100%', Math.abs(indSum - 100) <= 0.5, '合计 ' + indSum.toFixed(2) + '%');
+
+  // 7. 清单股票只数验收（countData）
+  var dl = countData.names.length;
+  add('清单只数两数组等长', countData.vals.length === dl, 'names=' + dl + ' vals=' + countData.vals.length);
+  var badCount = [];
+  for (var dc = 0; dc < dl; dc++){
+    var m = countData.names[dc].match(/\((\d{6})\)/);
+    if (!m) { badCount.push('标签无代码@' + dc); continue; }
+    if (expectedCodes.indexOf(m[1]) < 0) badCount.push('代码不在清单:' + m[1]);
+    if (!(countData.vals[dc] >= 0 && countData.vals[dc] % 1 === 0)) badCount.push('只数非法@' + dc);
+  }
+  add('清单代码合法/只数为整数', badCount.length === 0, badCount.join(','));
+
+  // 8. 跨数据集一致性
+  var crossBad = [];
+  for (var xc = 0; xc < expectedCodes.length; xc++){
+    var code = expectedCodes[xc];
+    if (holdCodes.indexOf(code) < 0) crossBad.push('holdings 缺 ' + code);
+    for (var xd = 0; xd < ks.length; xd++){
+      var qcodes = quotesByDate[ks[xd]].map(function(q){ return q.code; });
+      if (qcodes.indexOf(code) < 0) crossBad.push(ks[xd] + ' 缺 ' + code);
+    }
+  }
+  add('跨数据集标的代码一致', crossBad.length === 0, crossBad.slice(0,6).join('; '));
+
+  // 9. 逐交易日行情验收
+  var dateFmtBad = ks.filter(function(d){ return !/^\d{4}-\d{2}-\d{2}$/.test(d); });
+  add('日期格式 YYYY-MM-DD', dateFmtBad.length === 0, dateFmtBad.join(','));
+  var weekend = ks.filter(function(d){ var w = new Date(d + 'T00:00:00Z').getUTCDay(); return w === 0 || w === 6; });
+  add('交易日非周末', weekend.length === 0, weekend.join(','));
+  // 倒序检查
+  var sorted = ks.slice().sort(function(a,b){ return a < b ? 1 : (a > b ? -1 : 0); });
+  add('日期按最新在前排序', JSON.stringify(ks) === JSON.stringify(sorted), ks.join(' > '));
+
+  for (var i = 0; i < ks.length; i++){
+    var d = ks[i], arr = quotesByDate[d];
+    add(d + ' 行情 = 18 只', arr.length === 18, '实际 ' + arr.length);
+    var qc = arr.map(function(q){ return q.code; });
+    var qm = expectedCodes.filter(function(c){ return qc.indexOf(c) < 0; });
+    add(d + ' 行情代码一致', qm.length === 0, qm.length ? '缺失:' + qm.join(',') : '');
+    var badNum = arr.filter(function(q){
+      return !(q.price > 0) || typeof q.chg !== 'number' || typeof q.amp !== 'number' || typeof q.amt !== 'number'
+             || Math.abs(q.chg) > 20 || q.amp < 0 || q.amp > 20 || q.amt < 0;
+    });
+    add(d + ' 行情数值合理', badNum.length === 0, badNum.map(function(q){ return q.code; }).join(','));
+    var zero = arr.filter(function(q){ return q.chg === 0 && q.price === 1 && q.amt === 0; });
+    add(d + ' 无占位零值', zero.length === 0, zero.map(function(q){ return q.code; }).join(','));
+  }
+
+  // 4. 渲染验收面板
+  var badge = document.getElementById('auditBadge');
+  var summary = document.getElementById('auditSummary');
+  var body = document.getElementById('auditBody');
+  if (!badge || !summary || !body) return;
+  badge.textContent = fail === 0 ? 'PASS' : (fail + ' FAIL');
+  badge.style.background = fail === 0 ? '#e8f4ea' : '#fdecea';
+  badge.style.color = fail === 0 ? C_DOWN : C_UP;
+  summary.innerHTML = '共 <b>' + rows.length + '</b> 项检查：<span style="color:' + C_DOWN + '">通过 ' + pass + '</span> / <span style="color:' + (fail ? C_UP : C_INK) + '">失败 ' + fail + '</span>。数据覆盖 ' + ks.length + ' 个交易日（' + ks.join('、') + '）。';
+  var html = '<div class="tblwrap"><table style="font-size:12px;width:100%"><thead><tr><th style="width:56px">结果</th><th>检查项</th><th>说明</th></tr></thead><tbody>';
+  for (var k = 0; k < rows.length; k++){
+    html += '<tr><td style="color:' + (rows[k].ok ? C_DOWN : C_UP) + ';font-weight:700">' + (rows[k].ok ? 'PASS' : 'FAIL') + '</td><td>' + rows[k].name + '</td><td>' + (rows[k].detail || '—') + '</td></tr>';
+  }
+  html += '</tbody></table></div>';
+  body.innerHTML = html;
+}
+
+buildPosTable();
+initSel();
+chartPos();
+chartChurn();
+chartScale();
+chartInd();
+chartCount();
+initDateTabs();
+buildQuoteTable();
+chartDaily();
+chartTurnover();
+runDataAudit();
+</script>
+</body>
+</html>
